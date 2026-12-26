@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <application android:label="Profesa" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+  <application android:label="Profesa" android:icon="@drawable/icono" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
     <activity android:name=".MainActivity" android:exported="true"
         android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
       <intent-filter>
