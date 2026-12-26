@@ -1,5 +1,7 @@
 name: Crear APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -14,3 +16,10 @@ jobs:
         with:
           name: Profesa-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Guardar APK en la rama apk
+        run: |
+          mkdir salida && cp app/build/outputs/apk/debug/app-debug.apk salida/Profesa.apk
+          cd salida && git init -q -b apk
+          git config user.name github-actions && git config user.email github-actions@github.com
+          git add Profesa.apk && git commit -qm "APK de Profesa"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
