@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profesa</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f3f4f6;color:#111}
+header{background:#1f3a5f;color:#fff;padding:14px 16px;font-size:22px;font-weight:700}
+section{background:#fff;margin:10px;padding:12px;border-radius:10px}
+h2{font-size:16px;margin:0 0 8px}
+input,select,button{font-size:16px;padding:10px;border:1px solid #bbb;border-radius:8px;width:100%;margin-bottom:8px;background:#fff;color:#111}
+button{background:#e8710a;color:#fff;border:0;font-weight:700}
+button.sec{background:#6b7280}
+.fila{display:flex;gap:8px}.fila>*{flex:1;min-width:0}
+.item{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eee;padding:6px 0;gap:8px}
+.item button{width:auto;margin:0;padding:6px 12px;background:#b91c1c}
+#total{text-align:right;font-size:18px;white-space:pre-line;font-weight:700}
+#firma{width:100%;height:180px;border:2px dashed #999;border-radius:8px;touch-action:none;background:#fff}
+</style></head><body>
+<header>Profesa</header>
+
+<section><h2>Datos</h2>
+<input id="negocio" placeholder="Nombre de tu ferretería">
+<input id="tel" type="tel" placeholder="Teléfono del negocio">
+<input id="cliente" placeholder="Nombre del cliente">
+</section>
+
+<section><h2>Agregar material</h2>
+<input id="mat" list="catalogo" placeholder="Material (escribe o elige)">
+<datalist id="catalogo"></datalist>
+<div class="fila">
+<input id="cant" type="number" inputmode="decimal" placeholder="Cantidad" min="0" step="any">
+<select id="unidad"><option>pza</option><option>kg</option><option>m</option><option>bulto</option><option>caja</option><option>lt</option><option>m²</option><option>m³</option></select>
+<input id="precio" type="number" inputmode="decimal" placeholder="Precio" min="0" step="any">
+</div>
+<button id="agregar">Agregar</button>
+</section>
+
+<section><h2>Cotización <span id="folio"></span></h2>
+<div id="lista"></div>
+<div class="fila">
+<label>Descuento %<input id="desc" type="number" inputmode="decimal" value="0" min="0" max="100"></label>
+<label>IVA<select id="iva"><option value="16">16%</option><option value="8">8%</option><option value="0">Sin IVA</option></select></label>
+</div>
+<div id="total"></div>
+</section>
+
+<section><h2>Firma de conformidad del cliente</h2>
+<canvas id="firma"></canvas>
+<button class="sec" id="borrar">Borrar firma</button>
+</section>
+
+<section>
+<button id="enviar">Enviar ticket</button>
+<button class="sec" id="nueva">Nueva cotización</button>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const dinero=n=>'$'+n.toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+const red=n=>Math.round((n+Number.EPSILON)*100)/100;
+
+let catalogo=leer('catalogo',{"Cemento gris 50 kg":{u:"bulto"},"Mortero 50 kg":{u:"bulto"},"Varilla 3/8":{u:"pza"},"Alambre recocido":{u:"kg"},"Clavo 2 1/2":{u:"kg"},"Block 6 pulgadas":{u:"pza"},"Arena":{u:"m³"},"Grava":{u:"m³"},"Tubo PVC 1/2":{u:"pza"},"Cable calibre 12":{u:"m"},"Pintura vinílica":{u:"lt"}});
+let items=leer('items',[]);
+let folio=leer('folio',1);
+['negocio','tel','cliente','desc','iva'].forEach(k=>{
+  $(k).value=leer(k,$(k).value);
+  $(k).oninput=()=>{guardar(k,$(k).value);pintar()};
+});
+
+function totales(){
+  const sub=red(items.reduce((s,i)=>s+i.imp,0));
+  const pct=Math.min(100,Math.max(0,+$('desc').value||0));
+  const desc=red(sub*pct/100);
+  const iva=red((sub-desc)*(+$('iva').value)/100);
+  return {sub,pct,desc,iva,total:red(sub-desc+iva)};
+}
+function lineasTotales(){
+  const t=totales(),l=['Subtotal: '+dinero(t.sub)];
+  if(t.desc)l.push('Descuento '+t.pct+'%: -'+dinero(t.desc));
+  if(+$('iva').value)l.push('IVA '+$('iva').value+'%: '+dinero(t.iva));
+  l.push('TOTAL: '+dinero(t.total));
+  return l;
+}
+function pintar(){
+  $('folio').textContent='#'+folio;
+  $('lista').textContent='';
+  items.forEach((i,n)=>{
+    const d=document.createElement('div');d.className='item';
+    const s=document.createElement('span');
+    s.textContent=`${i.cant} ${i.u} ${i.mat} × ${dinero(i.precio)} = ${dinero(i.imp)}`;
+    const b=document.createElement('button');b.textContent='✕';
+    b.onclick=()=>{items.splice(n,1);cambio()};
+    d.append(s,b);$('lista').append(d);
+  });
+  $('total').textContent=lineasTotales().join('\n');
+  $('catalogo').textContent='';
+  Object.keys(catalogo).sort().forEach(k=>{const o=document.createElement('option');o.value=k;$('catalogo').append(o)});
+}
+// Si cambia el contenido, la firma anterior deja de valer
+function cambio(){guardar('items',items);limpiarFirma();pintar()}
+
+$('mat').onchange=()=>{const c=catalogo[$('mat').value.trim()];if(c){$('unidad').value=c.u;$('precio').value=c.p??''}};
+$('agregar').onclick=()=>{
+  const mat=$('mat').value.trim(),cant=+$('cant').value,precio=+$('precio').value,u=$('unidad').value;
+  if(!mat||!(cant>0)||!(precio>0))return alert('Escribe material, cantidad y precio.');
+  items.push({mat,cant,u,precio,imp:red(cant*precio)});
+  catalogo[mat]={u,p:precio};guardar('catalogo',catalogo);
+  $('mat').value=$('cant').value=$('precio').value='';
+  cambio();
+};
+['desc','iva'].forEach(k=>$(k).addEventListener('input',limpiarFirma));
+$('cliente').addEventListener('input',limpiarFirma);
+
+// Firma
+const cv=$('firma'),cx=cv.getContext('2d');let dib=false,firmado=false;
+function ajustar(){const w=cv.clientWidth;if(cv.width===w)return;cv.width=w;cv.height=180;firmado=false;cx.lineWidth=2.5;cx.lineCap='round';cx.strokeStyle='#000'}
+function limpiarFirma(){cx.clearRect(0,0,cv.width,cv.height);firmado=false}
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+cv.onpointerdown=e=>{dib=true;cv.setPointerCapture(e.pointerId);cx.beginPath();cx.moveTo(...pos(e))};
+cv.onpointermove=e=>{if(!dib)return;cx.lineTo(...pos(e));cx.stroke();firmado=true};
+cv.onpointerup=cv.onpointercancel=()=>dib=false;
+$('borrar').onclick=limpiarFirma;
+ajustar();window.onresize=ajustar;
+
+// Ticket como imagen
+function ticket(){
+  const W=576,m=20,filas=[];
+  const med=document.createElement('canvas').getContext('2d');
+  const add=(t,al='left',tam=22,neg=false)=>{
+    med.font=(neg?'bold ':'')+tam+'px monospace';
+    let lin='';
+    for(const ch of String(t)){
+      if(med.measureText(lin+ch).width>W-2*m){filas.push({t:lin,al,tam,neg});lin=ch}else lin+=ch;
+    }
+    filas.push({t:lin,al,tam,neg});
+  };
+  const sep=()=>add('-'.repeat(40));
+  add($('negocio').value||'Profesa','center',32,true);
+  if($('tel').value)add('Tel. '+$('tel').value,'center');
+  add('COTIZACIÓN #'+folio,'center',24,true);
+  add(new Date().toLocaleString('es-MX'),'center');
+  add('Cliente: '+($('cliente').value||'Mostrador'));sep();
+  items.forEach(i=>{add(i.mat);add(`${i.cant} ${i.u} x ${dinero(i.precio)} = ${dinero(i.imp)}`,'right')});
+  sep();
+  lineasTotales().forEach(l=>add(l,'right',l.startsWith('TOTAL')?28:22,l.startsWith('TOTAL')));
+  sep();add('Acepto de conformidad:','center');
+
+  const alto=filas.reduce((s,f)=>s+f.tam+10,0)+260;
+  const c=document.createElement('canvas');c.width=W;c.height=alto;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,alto);g.fillStyle='#000';
+  let y=20;
+  filas.forEach(f=>{
+    g.font=(f.neg?'bold ':'')+f.tam+'px monospace';g.textAlign=f.al;y+=f.tam+10;
+    g.fillText(f.t,f.al==='center'?W/2:f.al==='right'?W-m:m,y);
+  });
+  const fw=Math.min(W-2*m,cv.width),fh=cv.height*fw/cv.width;
+  g.drawImage(cv,(W-fw)/2,y+10,fw,fh);
+  y+=fh+20;g.fillRect(100,y,W-200,2);
+  g.font='20px monospace';g.textAlign='center';
+  g.fillText($('cliente').value||'Firma del cliente',W/2,y+28,W-2*m);
+  return c;
+}
+
+$('enviar').onclick=async()=>{
+  if(!items.length)return alert('Agrega al menos un material.');
+  if(!firmado)return alert('Falta la firma del cliente.');
+  const url=ticket().toDataURL('image/png'),nombre=`Profesa_${folio}.png`;
+  if(window.Android)return Android.compartir(url.split(',')[1],nombre);
+  const blob=await(await fetch(url)).blob();
+  const file=new File([blob],nombre,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=url;a.download=nombre;a.click();
+};
+$('nueva').onclick=()=>{
+  if(!confirm('¿Borrar esta cotización y empezar otra?'))return;
+  items=[];folio++;guardar('folio',folio);
+  $('cliente').value='';guardar('cliente','');$('desc').value=0;guardar('desc','0');
+  cambio();
+};
+pintar();
+</script>
+</body></html>
